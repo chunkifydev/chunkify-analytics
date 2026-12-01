@@ -86,6 +86,8 @@ const EVENT_FIELDS: &[(&str, Kind)] = &[
     ("previous_playback_rate", Number),
     // HLS or file delivery. Added by migration 0002.
     ("delivery_format", Text),
+    // Which Chunkify page played the video. Added by migration 0003.
+    ("placement", Text),
 ];
 const BROWSER_FIELDS: &[(&str, Kind)] = &[
     ("schema_version", Integer),

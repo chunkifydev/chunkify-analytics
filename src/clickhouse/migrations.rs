@@ -20,6 +20,11 @@ const MIGRATIONS: &[(i64, &str, &str)] = &[
         "delivery_format",
         include_str!("migrations/0002_delivery_format.up.sql"),
     ),
+    (
+        3,
+        "placement",
+        include_str!("migrations/0003_placement.up.sql"),
+    ),
 ];
 
 pub const UNREACHABLE: &str =
@@ -515,9 +520,101 @@ mod tests {
                 .unwrap();
             assert_eq!(
                 client.migrate(false).await.unwrap(),
-                ["0002_delivery_format"]
+                ["0002_delivery_format", "0003_placement"]
             );
             assert_eq!(formats().await, expected);
+            assert_eq!(columns("rollup_views").await, 1);
+            assert_eq!(columns("view_states").await, 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn placement_migration_reads_stored_events_into_view_states() {
+        let (client, _config, _guard) = database();
+        client.migrate(true).await.unwrap();
+        // A database at 0002: its derived tables, without the column. A server
+        // of an earlier release kept the field in the event JSON, validated or not.
+        for statement in [
+            "DROP VIEW view_states_insert",
+            "DROP TABLE view_states",
+            "DROP TABLE rollup_views",
+            "ALTER TABLE events DROP COLUMN e_placement",
+        ] {
+            client.run(statement.into()).await.unwrap();
+        }
+        for statement in statements(MIGRATIONS[1].2) {
+            client.run(statement).await.unwrap();
+        }
+        let client = &client;
+        let columns = |table: &'static str| async move {
+            client
+                .all(
+                    &format!("SELECT name FROM system.columns WHERE database = currentDatabase() AND table = '{table}' AND name LIKE '%placement'"),
+                    &crate::clickhouse::Params::default(),
+                )
+                .await
+                .unwrap()
+                .len()
+        };
+        assert_eq!(columns("rollup_views").await, 0);
+        assert_eq!(columns("view_states").await, 0);
+        let mut body = Vec::new();
+        // View e reports a placement only on its second start: the first counts.
+        for (index, (view, sequence, remainder)) in [
+            ("a", 1, r#"{"placement":"embed"}"#),
+            (
+                "b",
+                1,
+                r#"{"placement":"preview","delivery_format":"file"}"#,
+            ),
+            ("c", 1, r#"{"placement":"chunkify-embed"}"#),
+            ("d", 1, "{}"),
+            ("e", 1, "{}"),
+            ("e", 2, r#"{"placement":"watch"}"#),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = serde_json::json!({"ingest_id": index + 1,
+                "event_id": format!("{view}{sequence}"),
+                "project_id": "default", "view_id": view, "video_id": "video",
+                "event_name": "chunkify.video.view_started", "sequence": sequence,
+                "occurred_at_ms": 1000, "received_at_ms": 1000,
+                "event_remainder": remainder, "context_format": 0});
+            body.extend(serde_json::to_vec(&row).unwrap());
+            body.push(b'\n');
+        }
+        client.insert("events", body, &[]).await.unwrap();
+        let placements = || async {
+            client
+                .all(
+                    "SELECT view_id, argMinIfMerge(first_placement).1,
+                        argMinIfMerge(first_delivery_format).1
+                    FROM view_states GROUP BY view_id ORDER BY view_id",
+                    &crate::clickhouse::Params::default(),
+                )
+                .await
+                .unwrap()
+        };
+        let expected = vec![
+            vec![Value::from("a"), Value::from("embed"), Value::Null],
+            vec![
+                Value::from("b"),
+                Value::from("preview"),
+                Value::from("file"),
+            ],
+            vec![Value::from("c"), Value::Null, Value::Null],
+            vec![Value::from("d"), Value::Null, Value::Null],
+            vec![Value::from("e"), Value::Null, Value::Null],
+        ];
+        // Applied, then repeated as after an interruption: same states.
+        for _ in 0..2 {
+            client
+                .run("INSERT INTO schema_migrations SELECT 2, 0, max(sequence) + 1 FROM schema_migrations".into())
+                .await
+                .unwrap();
+            assert_eq!(client.migrate(false).await.unwrap(), ["0003_placement"]);
+            assert_eq!(placements().await, expected);
             assert_eq!(columns("rollup_views").await, 1);
             assert_eq!(columns("view_states").await, 1);
         }

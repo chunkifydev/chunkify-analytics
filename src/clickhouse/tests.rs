@@ -1772,6 +1772,101 @@ async fn delivery_format_uses_the_first_start_and_values_older_servers_stored() 
 }
 
 #[tokio::test]
+async fn placement_uses_the_first_start_and_values_older_servers_stored() {
+    let fixture = Fixture::new(&["default", "other"]).await;
+    let store = &fixture.store;
+    let start = |id: &str, project: &str, view: &str, sequence: i64, fields: Value| {
+        with(
+            event(
+                id,
+                project,
+                view,
+                "video",
+                None,
+                "view_started",
+                sequence,
+                1000 + sequence,
+            ),
+            fields,
+        )
+    };
+    // Servers of earlier releases keep the field in the event JSON.
+    let kept =
+        |placement: &str| json!({"event_remainder": json!({"placement": placement}).to_string()});
+    fixture
+        .insert(vec![
+            // A later start with another placement does not move the view.
+            start("a-1", "default", "a", 1, json!({"e_placement": "embed"})),
+            start("a-2", "default", "a", 2, json!({"e_placement": "preview"})),
+            start("b-1", "default", "b", 1, json!({"e_placement": "preview"})),
+            start("c-1", "default", "c", 1, kept("embed")),
+            // They did not validate it; reports ignore other values.
+            start("d-1", "default", "d", 1, kept("chunkify-embed")),
+            // A player the customer installed on their own page.
+            start("e-1", "default", "e", 1, json!({})),
+            start("x-1", "other", "x", 1, json!({"e_placement": "embed"})),
+        ])
+        .await;
+
+    let views = |fields: Value| async move {
+        let query: Query = serde_json::from_value(fields).unwrap();
+        ok(store.summary("default".into(), query, false).await)["views"].clone()
+    };
+    assert_eq!(views(json!({})).await, 5);
+    assert_eq!(views(json!({"placement": "embed"})).await, 2);
+    assert_eq!(views(json!({"placement": "preview"})).await, 1);
+    for kind in [
+        MetricKind::Summary,
+        MetricKind::Engagement,
+        MetricKind::Quality,
+    ] {
+        let query = Query {
+            group_by: Some(breakdown("placement")),
+            limit: Some(10),
+            ..Query::default()
+        };
+        let grouped = ok(match kind {
+            MetricKind::Summary => store.summary("default".into(), query, false).await,
+            MetricKind::Engagement => store.engagement("default".into(), query).await,
+            MetricKind::Quality => store.quality("default".into(), query).await,
+        });
+        assert_eq!(grouped["group_by"], "placement");
+        let groups: Vec<_> = grouped["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| (g["value"].clone(), g["data"]["views"].clone()))
+            .collect();
+        // Views without a placement form the null group, first among ties.
+        assert_eq!(
+            groups,
+            [
+                (Value::Null, json!(2)),
+                (json!("embed"), json!(2)),
+                (json!("preview"), json!(1))
+            ]
+        );
+    }
+    let values = ok(store
+        .dimension("default".into(), dimension("placement"), Query::default())
+        .await);
+    assert_eq!(
+        values["values"],
+        json!([{"value": null, "views": 2}, {"value": "embed", "views": 2}, {"value": "preview", "views": 1}])
+    );
+    for value in ["Embed", "chunkify-embed", "playground", ""] {
+        let query = Query {
+            placement: Some(value.into()),
+            ..Query::default()
+        };
+        assert!(
+            store.summary("default".into(), query, false).await.is_err(),
+            "{value:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn retention_uses_one_measurement_per_identity_and_preserves_unwatched_gaps() {
     let fixture = Fixture::new(&["default", "foreign"]).await;
     let store = &fixture.store;
@@ -2207,6 +2302,16 @@ fn rollup_rows(base: i64) -> Vec<Value> {
         if let Some(stored) = stored_format {
             remainder["delivery_format"] = json!(stored);
         }
+        // Placements follow another cycle than formats, so filters combine.
+        let (placement, stored_placement) = match index % 4 {
+            0 => (Some("embed"), None),
+            1 => (Some("watch"), None),
+            2 => (None, Some("preview")),
+            _ => (None, None),
+        };
+        if let Some(stored) = stored_placement {
+            remainder["placement"] = json!(stored);
+        }
         let mut context = json!({
             "e_video_title": title, "e_user_id": format!("user-{}", index % 3),
             "context_browser_name": browsers[(index % 3) as usize],
@@ -2220,6 +2325,9 @@ fn rollup_rows(base: i64) -> Vec<Value> {
         });
         if let Some(format) = format {
             context["e_delivery_format"] = json!(format);
+        }
+        if let Some(placement) = placement {
+            context["e_placement"] = json!(placement);
         }
         let event = |kind: &str, sequence: i64, at: i64| {
             event(
@@ -2311,6 +2419,8 @@ async fn all_reports(store: &Store, base: i64, events_only: bool) -> Value {
             json!({"playback_rate": "2", "browser_name": "Chrome"}),
             json!({"delivery_format": "file"}),
             json!({"delivery_format": "hls", "video_id": "video-a"}),
+            json!({"placement": "preview"}),
+            json!({"placement": "embed", "delivery_format": "hls"}),
             json!({"custom.plan": "pro"}),
             json!({"custom.plan": "free", "browser_name": "Chrome", "video_id": "video-a"}),
             json!({"user_id": "user-1"}),
@@ -2369,6 +2479,7 @@ async fn all_reports(store: &Store, base: i64, events_only: bool) -> Value {
             "subtitle_language",
             "playback_rate",
             "delivery_format",
+            "placement",
             "custom.plan",
             "custom.seats",
             "video_title",
@@ -2384,6 +2495,7 @@ async fn all_reports(store: &Store, base: i64, events_only: bool) -> Value {
                     "subtitle_language" => [None, Some("fr"), Some("es")],
                     "playback_rate" => [None, Some("1.25"), Some("3")],
                     "delivery_format" => [None, Some("hls"), Some("file")],
+                    "placement" => [None, Some("embed"), Some("preview")],
                     "custom.plan" => [None, Some("pro"), Some("none")],
                     "custom.seats" => [None, Some("1"), Some("2")],
                     "video_title" => [None, Some("title-0"), Some("missing")],

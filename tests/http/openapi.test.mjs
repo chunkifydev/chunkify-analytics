@@ -1492,6 +1492,57 @@ test("delivery format is optional, stored and reported from the first start", as
     { headers: { Authorization: `Bearer ${server.keys.secret_key}` } })).status, 400);
 });
 
+test("placement is optional, stored and reported from the first start", async t => {
+  const server = await collector(t);
+  const example = contract.paths["/v1/events"].post.requestBody.content["application/json"].example;
+  const start = fields => ({ ...structuredClone(example), event_id: randomUUID(), view_id: randomUUID(),
+    video_id: "placement-video", sequence: 1, ...fields });
+  const embed = start({ placement: "embed" });
+  const watch = start({ placement: "watch" });
+  const preview = start({ placement: "preview" });
+  const later = { ...structuredClone(preview), event_id: randomUUID(), sequence: 2, placement: "embed" };
+  const unknown = start({ placement: null });
+  // Players that customers install on their own pages omit it.
+  const own = start({});
+  assert.equal("placement" in own, false);
+  for (const event of [embed, watch, preview, later, unknown, own]) {
+    assertRequest("/v1/events", "post", event);
+    await server.post("/v1/events", JSON.stringify(event), 201);
+  }
+  for (const value of ["Embed", "chunkify-embed", "", 1]) {
+    await server.post("/v1/events", JSON.stringify(start({ placement: value })), 400);
+  }
+  const stored = await server.get(`/v1/events?video_id=placement-video&view_id=${preview.view_id}`);
+  assert.deepEqual(stored.events.map(record => record.event.placement), ["preview", "embed"]);
+  assert.equal((await server.get(`/v1/events?view_id=${own.view_id}`)).events[0].event.placement, undefined);
+  assert.equal((await server.get("/v1/summary?video_id=placement-video&placement=embed")).views, 1);
+  assert.equal((await server.get("/v1/summary?video_id=placement-video&placement=preview")).views, 1);
+  for (const route of ["summary", "quality", "engagement"]) {
+    const grouped = await server.get(`/v1/${route}?video_id=placement-video&group_by=placement&limit=10`);
+    assert.equal(grouped.group_by, "placement");
+    assert.deepEqual(grouped.groups.map(group => [group.value, group.data.views]),
+      [[null, 2], ["embed", 1], ["preview", 1], ["watch", 1]]);
+  }
+  const values = await assertResponse("/v1/dimensions/{dimension}", "get",
+    await fetch(`${server.url}/v1/dimensions/placement?video_id=placement-video`,
+      { headers: { Authorization: `Bearer ${server.keys.secret_key}` } }), 200);
+  assert.deepEqual(values.values,
+    [{ value: null, views: 2 }, { value: "embed", views: 1 }, { value: "preview", views: 1 }, { value: "watch", views: 1 }]);
+  const hours = await server.get("/v1/timeseries?video_id=placement-video&placement=embed&interval=hour"
+    + "&from=2026-10-19T11:00:00Z&to=2026-10-19T13:00:00Z");
+  assert.equal(hours.buckets.reduce((sum, bucket) => sum + bucket.views, 0), 1);
+  const exportLink = (query, status) => fetch(`${server.url}/v1/exports`, {
+    method: "POST", body: JSON.stringify({ resource: "summary", query }),
+    headers: { Authorization: `Bearer ${server.keys.secret_key}`, "content-type": "application/json" },
+  }).then(async response => assertResponse("/v1/exports", "post", response, status));
+  const link = await exportLink({ video_id: "placement-video", placement: "preview" }, 201);
+  assert.equal((await fetch(link.download_url)).status, 200);
+  await exportLink({ placement: "chunkify-embed" }, 400);
+  await server.get("/v1/summary?placement=chunkify-embed", 400);
+  assert.equal((await fetch(`${server.url}/v1/views/${embed.view_id}?placement=embed`,
+    { headers: { Authorization: `Bearer ${server.keys.secret_key}` } })).status, 400);
+});
+
 test("custom dimensions filter, group, list keys and export by first start", async t => {
   const server = await collector(t);
   const example = contract.paths["/v1/events"].post.requestBody.content["application/json"].example;

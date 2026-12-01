@@ -271,8 +271,8 @@ pub(super) const QUALITY_SAMPLES: &str = ", quality_samples AS (
 )";
 
 /// Values recorded on a view's first start, available to filters and callers:
-/// the context, the subtitle language, playback rate and delivery format, then the
-/// integrator's user ID, video title and custom dimensions.
+/// the context, the subtitle language, playback rate, delivery format and
+/// placement, then the integrator's user ID, video title and custom dimensions.
 pub(super) const START_COLUMNS: &[&str] = &[
     "context_browser_name",
     "context_os_name",
@@ -285,6 +285,7 @@ pub(super) const START_COLUMNS: &[&str] = &[
     "e_subtitle_language",
     "d_playback_rate",
     "e_delivery_format",
+    "e_placement",
     "e_user_id",
     "e_video_title",
     "c_custom",
@@ -302,12 +303,16 @@ pub(super) const START_CONTEXT: &[&str] = &[
     "e_subtitle_language",
     "d_playback_rate",
     "e_delivery_format",
+    "e_placement",
 ];
 /// First-start values kept in their own state instead of the `first_start`
 /// tuple, with the state's name. The tuple keeps the type migration 0001
 /// gave it: `migrate` repeats 0001 after a partial restore, and 0001's
 /// materialized view must still be able to write to `view_states`.
-pub(super) const START_STATES: &[(&str, &str)] = &[("e_delivery_format", "first_delivery_format")];
+pub(super) const START_STATES: &[(&str, &str)] = &[
+    ("e_delivery_format", "first_delivery_format"),
+    ("e_placement", "first_placement"),
+];
 
 /// The given first-start values that the `first_start` tuple holds, in order.
 fn tupled_starts<'a>(starts: &[&'a str]) -> Vec<&'a str> {
@@ -1886,6 +1891,7 @@ impl Store {
             || query.subtitle_language.is_some()
             || query.playback_rate.is_some()
             || query.delivery_format.is_some()
+            || query.placement.is_some()
             || !query.custom.is_empty()
             || query.order.is_some()
         {

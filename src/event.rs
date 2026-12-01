@@ -28,6 +28,11 @@ const STATES: [&str; 9] = [
 /// an MP4 rendition.
 pub const DELIVERY_FORMATS: [&str; 2] = ["hls", "file"];
 
+/// Which Chunkify page played the video: an embed on another site or app, the
+/// public watch page, or a dashboard preview. Players that customers install on
+/// their own pages leave it unset.
+pub const PLACEMENTS: [&str; 3] = ["embed", "watch", "preview"];
+
 /// Maximum Unicode characters in `user_id` and `video_title`.
 pub const MAX_LABEL_CHARS: usize = 256;
 /// Maximum custom dimension keys on one view.
@@ -285,6 +290,12 @@ pub fn validate(event: &Value) -> Result<(), ApiError> {
             v.is_null() || one_of(v, &DELIVERY_FORMATS)
         })?;
     }
+    // Which Chunkify page played the video. Optional: older SDKs omit it.
+    if object.contains_key("placement") {
+        field(object, "placement", |v| {
+            v.is_null() || one_of(v, &PLACEMENTS)
+        })?;
+    }
     if object.contains_key("subtitle_playing_time") {
         field(object, "subtitle_playing_time", |v| {
             state_times(v, "language", subtitle_language)
@@ -511,6 +522,38 @@ mod tests {
             with(json!({"playback_rate_playing_time": [{"rate": null, "playing_time_ms": 1}]}))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn placement_is_optional_embed_watch_preview_or_null() {
+        // Older SDKs and players customers install themselves omit it.
+        let old = change(json!({}));
+        assert!(old.get("placement").is_none());
+        assert!(validate(&old).is_ok());
+        for value in [
+            json!("embed"),
+            json!("watch"),
+            json!("preview"),
+            Value::Null,
+        ] {
+            assert!(
+                validate(&change(json!({"placement": value}))).is_ok(),
+                "{value}"
+            );
+        }
+        for value in [
+            json!("Embed"),
+            json!("chunkify-embed"),
+            json!("playground"),
+            json!(""),
+            json!(1),
+            json!(["embed"]),
+        ] {
+            assert!(
+                validate(&change(json!({"placement": value}))).is_err(),
+                "{value}"
+            );
+        }
     }
 
     #[test]

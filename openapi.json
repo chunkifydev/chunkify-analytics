@@ -172,6 +172,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/event_name"
           },
           {
@@ -797,6 +800,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/group_by"
           },
           {
@@ -1016,6 +1022,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/limit"
@@ -1238,6 +1247,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/view_id"
@@ -1469,6 +1481,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/group_by"
@@ -1726,6 +1741,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/group_by"
@@ -3057,6 +3075,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/limit"
           },
           {
@@ -3478,6 +3499,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/limit"
           },
           {
@@ -3685,6 +3709,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/limit"
@@ -4326,6 +4353,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/view_id"
           }
         ],
@@ -4551,6 +4581,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/limit"
@@ -4793,6 +4826,9 @@
             "$ref": "#/components/parameters/delivery_format"
           },
           {
+            "$ref": "#/components/parameters/placement"
+          },
+          {
             "$ref": "#/components/parameters/limit"
           },
           {
@@ -5021,6 +5057,9 @@
           },
           {
             "$ref": "#/components/parameters/delivery_format"
+          },
+          {
+            "$ref": "#/components/parameters/placement"
           },
           {
             "$ref": "#/components/parameters/limit"
@@ -5493,6 +5532,7 @@
                 "subtitle_language",
                 "playback_rate",
                 "delivery_format",
+                "placement",
                 "video_title",
                 "user_id"
               ]
@@ -5504,7 +5544,7 @@
             }
           ]
         },
-        "description": "Optional on summary, quality and engagement. Group views by this field on their first retained start. Missing, null and nonstring context forms a null group; the literal device type unknown stays separate. Groups sort by views descending, then value ascending with null first for ties. Pagination is available only with group_by. Location uses the first retained start too. City groups use the stored name; filter by country to avoid combining names shared by different countries. Page groups use the first retained start even if playback continues after navigation. Filter by page_origin when grouping page_path to distinguish identical paths on different sites. video_title groups by the title on each view's first retained start, so a renamed video counts each view under the title it started with. delivery_format groups by hls or file on each view's first retained start; views from SDKs that do not report it form the null group. user_id groups by the user ID on each view's first retained start. Use custom.<key>, such as custom.plan, to group by a custom dimension; views without the key form the null group."
+        "description": "Optional on summary, quality and engagement. Group views by this field on their first retained start. Missing, null and nonstring context forms a null group; the literal device type unknown stays separate. Groups sort by views descending, then value ascending with null first for ties. Pagination is available only with group_by. Location uses the first retained start too. City groups use the stored name; filter by country to avoid combining names shared by different countries. Page groups use the first retained start even if playback continues after navigation. Filter by page_origin when grouping page_path to distinguish identical paths on different sites. video_title groups by the title on each view's first retained start, so a renamed video counts each view under the title it started with. delivery_format groups by hls or file on each view's first retained start; views from SDKs that do not report it form the null group. placement groups by embed, watch or preview on each view's first retained start; views from players that customers install on their own pages form the null group. user_id groups by the user ID on each view's first retained start. Use custom.<key>, such as custom.plan, to group by a custom dimension; views without the key form the null group."
       },
       "view_id": {
         "name": "view_id",
@@ -5553,6 +5593,7 @@
                 "subtitle_language",
                 "playback_rate",
                 "delivery_format",
+                "placement",
                 "custom_keys"
               ]
             },
@@ -5689,6 +5730,19 @@
           ]
         },
         "description": "Delivery format on the first retained view start: hls for HLS streams, file for a single media file such as an MP4 rendition. Metrics use the first retained view start; raw events use each event's value. Views whose SDK did not report it do not match. connector_name is not a substitute: Safari plays HLS natively and reports html-media."
+      },
+      "placement": {
+        "name": "placement",
+        "in": "query",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "embed",
+            "watch",
+            "preview"
+          ]
+        },
+        "description": "Chunkify page that played the video, on the first retained view start: embed, watch or preview. Metrics use the first retained view start; raw events use each event's value. Views from players that customers install on their own pages, or from SDKs that do not report it, do not match."
       },
       "views_order": {
         "name": "order",
@@ -5837,6 +5891,19 @@
             "enum": [
               "hls",
               "file",
+              null
+            ]
+          },
+          "placement": {
+            "description": "Which Chunkify page played the video: embed for the embed player on another site or app, watch for the public watch page, preview for a dashboard preview; null or omitted for players that customers install on their own pages. Optional: older SDKs omit it. Reports read it from each view's first start.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "embed",
+              "watch",
+              "preview",
               null
             ]
           },
@@ -8706,6 +8773,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "video_title",
                   "user_id"
                 ]
@@ -8773,6 +8841,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "video_title",
                   "user_id"
                 ]
@@ -8840,6 +8909,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "video_title",
                   "user_id"
                 ]
@@ -9436,6 +9506,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "custom_keys"
                 ]
               },
@@ -9573,6 +9644,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "video_title",
                   "user_id"
                 ]
@@ -9640,6 +9712,7 @@
                   "subtitle_language",
                   "playback_rate",
                   "delivery_format",
+                  "placement",
                   "custom_keys"
                 ]
               },
@@ -9700,6 +9773,14 @@
             "enum": [
               "hls",
               "file"
+            ]
+          },
+          "placement": {
+            "type": "string",
+            "enum": [
+              "embed",
+              "watch",
+              "preview"
             ]
           }
         },

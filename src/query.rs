@@ -70,6 +70,7 @@ pub struct Query {
     #[serde(default, deserialize_with = "optional_rate")]
     pub playback_rate: Option<String>,
     pub delivery_format: Option<String>,
+    pub placement: Option<String>,
     #[serde(default, deserialize_with = "optional_limit")]
     pub limit: Option<usize>,
     pub cursor: Option<String>,
@@ -212,6 +213,7 @@ const DIMENSIONS: &[(&str, &str, Grouping)] = &[
     ("subtitle_language", "e_subtitle_language", Grouping::Hourly),
     ("playback_rate", "d_playback_rate", Grouping::Hourly),
     ("delivery_format", "e_delivery_format", Grouping::Hourly),
+    ("placement", "e_placement", Grouping::Hourly),
     ("video_title", "e_video_title", Grouping::PerView),
     ("video_id", "video_id", Grouping::FilterOnly),
     ("viewer_id", "viewer_id", Grouping::FilterOnly),
@@ -364,6 +366,7 @@ pub struct TimeseriesQuery {
     #[serde(default, deserialize_with = "optional_rate")]
     pub playback_rate: Option<String>,
     pub delivery_format: Option<String>,
+    pub placement: Option<String>,
     /// `custom.<key>` filters, validated like [`Query::custom`].
     #[serde(flatten, deserialize_with = "custom_filters")]
     pub custom: BTreeMap<String, String>,
@@ -405,6 +408,7 @@ impl TimeseriesQuery {
             subtitle_language: self.subtitle_language,
             playback_rate: self.playback_rate,
             delivery_format: self.delivery_format,
+            placement: self.placement,
             custom: self.custom,
             ..Query::default()
         }
@@ -456,6 +460,9 @@ pub struct Filters {
     /// Optional in cursors from earlier releases.
     #[serde(default)]
     delivery_format: Option<String>,
+    /// Optional in cursors from earlier releases.
+    #[serde(default)]
+    placement: Option<String>,
     /// Custom dimension filters by key, without the `custom.` prefix.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     custom: BTreeMap<String, String>,
@@ -559,6 +566,13 @@ impl Query {
         {
             return Err(ApiError::bad("delivery_format must be hls or file"));
         }
+        if self
+            .placement
+            .as_deref()
+            .is_some_and(|value| !event::PLACEMENTS.contains(&value))
+        {
+            return Err(ApiError::bad("placement must be embed, watch or preview"));
+        }
         for (name, value) in [
             ("user_id", &self.user_id),
             ("video_title", &self.video_title),
@@ -624,6 +638,7 @@ impl Query {
             subtitle_language: self.subtitle_language.clone(),
             playback_rate: self.playback_rate.clone(),
             delivery_format: self.delivery_format.clone(),
+            placement: self.placement.clone(),
             custom,
         })
     }
@@ -743,6 +758,7 @@ impl Filters {
             (&self.subtitle_language, "e_subtitle_language"),
             (&self.playback_rate, "d_playback_rate"),
             (&self.delivery_format, "e_delivery_format"),
+            (&self.placement, "e_placement"),
         ] {
             if let Some(value) = value {
                 conditions.push(format!("{column} = {}", params.text(value)));
@@ -787,6 +803,7 @@ impl Filters {
             (&self.subtitle_language, "e_subtitle_language"),
             (&self.playback_rate, "d_playback_rate"),
             (&self.delivery_format, "e_delivery_format"),
+            (&self.placement, "e_placement"),
         ]
         .into_iter()
         .filter_map(|(value, column)| value.as_ref().map(|value| (column, value.clone())));
@@ -995,5 +1012,25 @@ mod tests {
             filters.rollup_scope().unwrap().dimension,
             Some(("e_delivery_format", "file".to_owned()))
         );
+        let placement: BreakdownBy = serde_json::from_value(json!("placement")).unwrap();
+        assert!(placement.0.in_rollups());
+        assert_eq!(placement.0.start_column(), "e_placement");
+        let filters = super::Query {
+            placement: Some("embed".into()),
+            ..super::Query::default()
+        }
+        .filters()
+        .unwrap();
+        assert_eq!(
+            filters.rollup_scope().unwrap().dimension,
+            Some(("e_placement", "embed".to_owned()))
+        );
+        for value in ["Embed", "chunkify-embed", ""] {
+            let query = super::Query {
+                placement: Some(value.into()),
+                ..super::Query::default()
+            };
+            assert!(query.filters().is_err(), "{value:?}");
+        }
     }
 }

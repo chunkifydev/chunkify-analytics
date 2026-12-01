@@ -546,6 +546,25 @@ async fn exercise_project_queries(http: bool) {
         .await["error"]["code"],
         "invalid_arguments"
     );
+    let placements = call(
+        &client,
+        "get_metrics",
+        json!({"kind":"summary", "group_by":"placement", "placement":"embed"}),
+        false,
+    )
+    .await;
+    assert_eq!(placements["data"]["group_by"], "placement");
+    assert_eq!(placements["data"]["groups"], json!([]));
+    assert_eq!(
+        call(
+            &client,
+            "get_metrics",
+            json!({"kind":"summary", "placement":"chunkify-embed"}),
+            true
+        )
+        .await["error"]["code"],
+        "invalid_arguments"
+    );
     let titled = call(
         &client,
         "get_metrics",
@@ -1627,6 +1646,7 @@ async fn grouped_metrics_match_http_with_read_only_keys_and_bounded_pages() {
                     "subtitle_language",
                     "playback_rate",
                     "delivery_format",
+                    "placement",
                     "video_title",
                     "user_id"
                 ])

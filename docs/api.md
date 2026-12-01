@@ -127,6 +127,25 @@ Servers released before this field accept it too, because they keep unknown
 event fields in the stored event. After an upgrade, `chunkify-analytics migrate`
 makes the values they stored available to reports.
 
+### Placement
+
+`placement` tells which Chunkify page played the video:
+
+- `embed` for the embed player, in an iframe on another site or app.
+- `watch` for the public watch page, often opened from a shared link.
+- `preview` for a preview in the Chunkify dashboard, played by the customer
+  rather than their audience.
+- `null` or omitted for players that customers install on their own pages.
+
+It is optional on every event; any other value rejects the event. Filters and
+breakdowns use the value on each view's first retained start. Views without it
+do not match a `placement` filter and form the `null` group of a breakdown.
+Use `page_origin` for the site that showed the page.
+
+Servers released before this field accept it too and keep it in the stored
+event. After an upgrade, `chunkify-analytics migrate` makes the values they
+stored available to reports.
+
 ### Custom dimensions
 
 Integrators can label views with their own dimensions, such as a plan or an
@@ -227,7 +246,7 @@ Pages displaying or using bundled DB-IP location results must include an
 
 Analytics collection queries accept `from`, `to`, `video_id`, `viewer_id`, `user_id`, `video_title`, `view_id`,
 `browser_name`, `os_name`, `device_type`, `continent`, `country`, `city`, `page_origin`, `page_path`,
-`subtitle_language`, `playback_rate`, `delivery_format`, and custom dimension filters `custom.<key>`.
+`subtitle_language`, `playback_rate`, `delivery_format`, `placement`, and custom dimension filters `custom.<key>`.
 Other query parameters are rejected. View detail accepts only timeline
 pagination; export downloads use their saved query. Timestamps use
 RFC3339 with a timezone and are compared in UTC, with `from` inclusive and `to`
@@ -245,7 +264,8 @@ dimension, rendition, and time-series queries.
 characters; views with subtitles off at start do not match. `playback_rate`
 accepts digits with at most two decimals, from 0.01 to 16; `2` and `2.0`
 are the same rate. `delivery_format` accepts `hls` or `file`; views whose SDK
-did not report it do not match.
+did not report it do not match. `placement` accepts `embed`, `watch` or
+`preview`; views without it do not match.
 `video_id` must not be blank and `viewer_id` must not be empty, like the event
 fields they match. `user_id` and `video_title` are exact, case-sensitive values of
 1 to 256 Unicode characters. Views without the value do not match. Like custom dimensions, they
@@ -315,11 +335,11 @@ curl -H "Authorization: Bearer $SECRET_KEY" \
   incomplete. Client occurrence times and metric values are supplied by the SDK;
   an public key does not verify their authenticity.
 
-### Breakdowns by browser, OS, device, location, subtitles, rate, delivery format, title and user
+### Breakdowns by browser, OS, device, location, subtitles, rate, delivery format, placement, title and user
 
 Add `group_by` with `browser_name`, `os_name`, `device_type`, `continent`,
 `country`, `city`, `page_origin`, `page_path`, `subtitle_language`,
-`playback_rate`, `delivery_format`, `video_title`, `user_id` or a custom key such as `custom.plan` to
+`playback_rate`, `delivery_format`, `placement`, `video_title`, `user_id` or a custom key such as `custom.plan` to
 `GET /v1/summary`, `GET /v1/quality` or `GET /v1/engagement`. The MCP tool
 `get_metrics` accepts the same argument, with `kind` selecting `summary`,
 `quality` or `engagement`. Without `group_by`, each route returns its
@@ -766,7 +786,7 @@ bind the project and filters and exclude later arrivals. The MCP equivalent is
 
 `GET /v1/dimensions/{dimension}` returns `dimension`, `values` and `next_cursor`.
 Supported dimensions are `browser_name`, `os_name`, `device_type`, `continent`,
-`country`, `city`, `page_origin`, `page_path`, `subtitle_language`, `playback_rate`, `delivery_format`, `video_id`, `video_title`, `viewer_id`, `user_id`,
+`country`, `city`, `page_origin`, `page_path`, `subtitle_language`, `playback_rate`, `delivery_format`, `placement`, `video_id`, `video_title`, `viewer_id`, `user_id`,
 `custom.<key>` (one custom dimension) and `custom_keys` (the custom keys set on views). Each value has `value` and `views`;
 values and counts come from first retained starts after applying the usual date, identity and context filters.
 Values sort by views descending, then value ascending with null first for ties.

@@ -217,9 +217,13 @@ supplies `continent`, `country`, and `city`, from a local City MMDB lookup. Coun
 when unavailable, including local/private addresses. Request IP addresses are
 used only during lookup and are never added to events, stored context, or logs.
 The Chunkify player adapter also sends `page_origin` and `page_path`, without URL
-credentials, query parameters, or fragments. These describe the current document
-at each event, including iframe documents and single-page navigation. Retries
-keep the original values.
+credentials, query parameters, or fragments. These describe the page the viewer
+sees at each event, following single-page navigation. In an iframe, such as a
+Chunkify embed on a blog or in Notion, that is the top-level page: a page on
+another site reports only its origin, with a null `page_path`, so
+`group_by=page_origin` shows the sites that embed a video. Players released
+before this behavior report the iframe's own document instead. Retries keep the
+original values.
 This context schema has its own `schema_version: 1`.
 
 Behind a reverse proxy, configure every trusted hop under `[server]`:

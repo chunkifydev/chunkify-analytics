@@ -258,6 +258,7 @@ pub fn validate(event: &Value) -> Result<(), ApiError> {
                                 .iter()
                                 .all(|key| r.get(*key).is_some_and(nullable_number))
                                 && r.get("codec").is_some_and(nullable_string)
+                                && r.get("preview").is_none_or(Value::is_boolean)
                                 && r.get("playing_time_ms").is_some_and(number)
                         })
                     })

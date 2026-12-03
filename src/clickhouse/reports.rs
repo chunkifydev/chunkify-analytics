@@ -1453,6 +1453,7 @@ impl Store {
                 &format!(
                     "{} AS r_width, {} AS r_height,
                     if(JSONType(entry, 'codec') = 'String', JSONExtractString(entry, 'codec'), NULL) AS r_codec,
+                    JSONType(entry, 'preview') = 'Bool' AND JSONExtractBool(entry, 'preview') AS r_preview,
                     {} AS r_bitrate_bps, {} AS r_frame_rate, {} AS r_playing_time_ms",
                     json_number("entry", "width"),
                     json_number("entry", "height"),
@@ -1465,10 +1466,18 @@ impl Store {
                 "{cohort}, rendition_entries AS ({entries}), measured_renditions AS (
                     SELECT * FROM rendition_entries WHERE r_playing_time_ms > 0
                 ), ranked_renditions AS (
-                    SELECT r_width, r_height, r_codec, r_bitrate_bps, r_frame_rate,
+                    -- A preview stands in for renditions that are still encoding. Its
+                    -- declared bitrate can change once the preview is validated, so
+                    -- preview rows are not split by bitrate and report the weighted average.
+                    SELECT r_preview, r_width, r_height, r_codec,
+                        if(r_preview,
+                            sum(r_bitrate_bps * r_playing_time_ms) / nullIf(sumIf(r_playing_time_ms, r_bitrate_bps IS NOT NULL), 0),
+                            any(r_bitrate_bps)) AS r_row_bitrate_bps,
+                        r_frame_rate,
                         uniqExact(view_id) AS r_views,
                         arraySum(arraySort(groupArray(r_playing_time_ms))) AS r_total
-                    FROM measured_renditions GROUP BY r_width, r_height, r_codec, r_bitrate_bps, r_frame_rate
+                    FROM measured_renditions
+                    GROUP BY r_preview, r_width, r_height, r_codec, if(r_preview, NULL, r_bitrate_bps), r_frame_rate
                 )"
             );
             let totals = self
@@ -1504,10 +1513,10 @@ impl Store {
                 .client
                 .rows(
                     &format!(
-                        "{sql} SELECT r_width, r_height, r_codec, r_bitrate_bps, r_frame_rate, r_views, r_total
+                        "{sql} SELECT r_width, r_height, r_codec, r_row_bitrate_bps, r_frame_rate, r_views, r_total, r_preview
                         FROM ranked_renditions ORDER BY r_total DESC,
                             r_width ASC NULLS FIRST, r_height ASC NULLS FIRST, r_codec ASC NULLS FIRST,
-                            r_bitrate_bps ASC NULLS FIRST, r_frame_rate ASC NULLS FIRST LIMIT {limit}"
+                            r_row_bitrate_bps ASC NULLS FIRST, r_frame_rate ASC NULLS FIRST, r_preview ASC LIMIT {limit}"
                     ),
                     &params,
                 )
@@ -1520,7 +1529,7 @@ impl Store {
                     &mut renditions,
                     json!({"width":optional_float(&row, 0)?, "height":optional_float(&row, 1)?,
                         "codec":optional_text(&row, 2)?, "bitrate_bps":optional_float(&row, 3)?,
-                        "frame_rate":optional_float(&row, 4)?, "views":int(&row, 5)?,
+                        "frame_rate":optional_float(&row, 4)?, "preview":boolean(&row, 7)?, "views":int(&row, 5)?,
                         "playing_time_ms":time, "playing_time_ratio": time / total}),
                 )
                 .await?;

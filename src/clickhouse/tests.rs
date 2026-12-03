@@ -1209,6 +1209,79 @@ async fn pages_keep_otlp_project_scope_order_and_watermark() {
 }
 
 #[tokio::test]
+async fn renditions_group_preview_time_without_its_bitrate() {
+    let fixture = Fixture::new(&["default"]).await;
+    let entry = |bitrate: i64, preview: Option<bool>, time: i64| {
+        let mut entry = json!({"width":1280,"height":720,"codec":"avc1.64001f","bitrate_bps":bitrate,"frame_rate":30,"playing_time_ms":time});
+        if let Some(preview) = preview {
+            entry["preview"] = json!(preview);
+        }
+        entry
+    };
+    // The preview's declared bitrate changes once it is validated; the finished
+    // rendition with the same dimensions stays a separate row.
+    let views = [
+        (
+            "a",
+            json!({"rendition_playing_time":[entry(2000000, Some(true), 3000), entry(2000000, None, 1000)]}),
+        ),
+        (
+            "b",
+            json!({"rendition_playing_time":[entry(1000000, Some(true), 1000), entry(2000000, Some(false), 2000)]}),
+        ),
+    ];
+    fixture
+        .insert(
+            views
+                .iter()
+                .flat_map(|(view, payload)| {
+                    [
+                        ("view_started", 1, 1000, json!({})),
+                        ("view_ended", 2, 2000, payload.clone()),
+                    ]
+                    .map(|(kind, seq, time, payload)| {
+                        with(
+                            event(
+                                &format!("{view}-{kind}"),
+                                "default",
+                                view,
+                                "video",
+                                None,
+                                kind,
+                                seq,
+                                time,
+                            ),
+                            json!({"received_at_ms": 2000, "event_remainder": payload.to_string()}),
+                        )
+                    })
+                })
+                .collect(),
+        )
+        .await;
+    let result = ok(fixture
+        .store
+        .renditions(
+            "default".into(),
+            Query {
+                video_id: Some("video".into()),
+                ..Query::default()
+            },
+        )
+        .await);
+    assert_eq!(result["total_renditions"], 2);
+    assert_eq!(result["total_playing_time_ms"], 7000.0);
+    let rows = result["renditions"].as_array().unwrap();
+    assert_eq!(rows[0]["preview"], true);
+    assert_eq!(rows[0]["views"], 2);
+    assert_eq!(rows[0]["playing_time_ms"], 4000.0);
+    assert_eq!(rows[0]["bitrate_bps"], 1750000.0);
+    assert_eq!(rows[1]["preview"], false);
+    assert_eq!(rows[1]["views"], 2);
+    assert_eq!(rows[1]["playing_time_ms"], 3000.0);
+    assert_eq!(rows[1]["bitrate_bps"], 2000000.0);
+}
+
+#[tokio::test]
 async fn renditions_select_one_measurement_per_view_and_weight_known_bitrates() {
     let fixture = Fixture::new(&["default", "other"]).await;
     let store = &fixture.store;

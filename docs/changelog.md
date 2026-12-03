@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/chunkifydev/chunkify-analytics/compare/v0.19.0...v0.20.0) (2026-12-03)
+
+
+### Features
+
+* **api:** report Chunkify preview playing time separately ([#84](https://github.com/chunkifydev/chunkify-analytics/issues/84)) ([9957613](https://github.com/chunkifydev/chunkify-analytics/commit/9957613935af05f6466443e5cb1283769f7ff2bf))
+
 ## [0.19.0](https://github.com/chunkifydev/chunkify-analytics/compare/v0.18.0...v0.19.0) (2026-11-24)
 
 

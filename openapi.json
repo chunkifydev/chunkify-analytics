@@ -4496,7 +4496,7 @@
       "get": {
         "operationId": "getRenditions",
         "summary": "Read rendition watch time and average bitrate",
-        "description": "Summarize rendition measurements for the filtered view-start cohort. Use only the selected final event, or latest snapshot when no final exists. Expand its cumulative rendition_playing_time array once per view. Missing or empty measurements contribute no rendition time. Rank by playing time descending; limit bounds returned rows only, while totals and average cover every matching rendition. Average bitrate is sum(bitrate_bps * playing_time_ms) divided by playing time with a known bitrate. Dimensions, codec, bitrate and frame rate together identify a rendition. Views can contribute to several renditions and must not be summed. No cursor, group_by, sort_by or order. Export resource=renditions includes all matching rows.",
+        "description": "Summarize rendition measurements for the filtered view-start cohort. Use only the selected final event, or latest snapshot when no final exists. Expand its cumulative rendition_playing_time array once per view. Missing or empty measurements contribute no rendition time. Rank by playing time descending; limit bounds returned rows only, while totals and average cover every matching rendition. Average bitrate is sum(bitrate_bps * playing_time_ms) divided by playing time with a known bitrate. Dimensions, codec, bitrate and frame rate together identify a rendition. Playing time on a Chunkify preview served in place of an encoding rendition forms separate preview rows that are not split by bitrate. Views can contribute to several renditions and must not be summed. No cursor, group_by, sort_by or order. Export resource=renditions includes all matching rows.",
         "tags": [
           "Queries"
         ],
@@ -4589,6 +4589,7 @@
                       "codec": "avc1.64001f",
                       "bitrate_bps": 2000000,
                       "frame_rate": 30,
+                      "preview": false,
                       "views": 2,
                       "playing_time_ms": 6000,
                       "playing_time_ratio": 0.6
@@ -4599,6 +4600,7 @@
                       "codec": "avc1.42001e",
                       "bitrate_bps": 1000000,
                       "frame_rate": 30,
+                      "preview": false,
                       "views": 1,
                       "playing_time_ms": 4000,
                       "playing_time_ratio": 0.4
@@ -6426,6 +6428,10 @@
               "null"
             ],
             "minimum": 0
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "True when Chunkify served its preview because the selected rendition was still being encoded. The other fields then describe the preview. Omitted otherwise."
           },
           "playing_time_ms": {
             "type": "number",
@@ -10149,7 +10155,7 @@
       },
       "RenditionMetric": {
         "type": "object",
-        "description": "One rendition identified by its dimensions, codec, declared bitrate and frame rate.",
+        "description": "One rendition identified by its dimensions, codec, declared bitrate and frame rate, or a Chunkify preview identified without its bitrate.",
         "properties": {
           "width": {
             "type": [
@@ -10180,7 +10186,7 @@
               "null"
             ],
             "minimum": 0,
-            "description": "Declared rendition bitrate in bits per second, not measured network throughput."
+            "description": "Declared rendition bitrate in bits per second, not measured network throughput. Preview rows report the bitrate averaged over their playing time."
           },
           "frame_rate": {
             "type": [
@@ -10189,6 +10195,10 @@
             ],
             "minimum": 0,
             "description": "Reported frames per second; null when unknown."
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "True for playing time on the Chunkify preview served while the selected rendition was still being encoded."
           },
           "views": {
             "type": "integer",
@@ -10213,6 +10223,7 @@
           "codec",
           "bitrate_bps",
           "frame_rate",
+          "preview",
           "views",
           "playing_time_ms",
           "playing_time_ratio"

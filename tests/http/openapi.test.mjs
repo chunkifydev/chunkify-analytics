@@ -1385,6 +1385,7 @@ test("renditions report weights bitrate by watch time and exports every row with
   assert.equal(report.total_renditions,2);
   assert.equal(report.renditions.length,1);
   assert.equal(report.renditions[0].playing_time_ratio,.6);
+  assert.equal(report.renditions[0].preview,false);
   const empty = await server.get("/v1/renditions?video_id=missing",200,headers);
   assert.equal(empty.average_bitrate_bps,null);
   assert.deepEqual(empty.renditions,[]);
@@ -1395,7 +1396,7 @@ test("renditions report weights bitrate by watch time and exports every row with
   const link = await assertResponse("/v1/exports","post",await fetch(`${server.url}/v1/exports`,{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify(request)}),201);
   const csv = await (await fetch(link.download_url)).text();
   assert.equal(csv.trim().split(/\r?\n/).length,3);
-  assert.ok(csv.startsWith("width,height,codec,bitrate_bps,frame_rate,views,playing_time_ms,playing_time_ratio"));
+  assert.ok(csv.startsWith("width,height,codec,bitrate_bps,frame_rate,preview,views,playing_time_ms,playing_time_ratio"));
 });
 
 test("subtitle and playback rate state is collected, filtered and reported per state", async t => {

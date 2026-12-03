@@ -578,6 +578,7 @@ fn columns(resource: &str, args: &Map<String, Value>) -> Vec<Column> {
             "codec",
             "bitrate_bps",
             "frame_rate",
+            "preview",
             "views",
             "playing_time_ms",
             "playing_time_ratio",

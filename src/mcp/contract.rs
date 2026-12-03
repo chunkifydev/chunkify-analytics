@@ -574,6 +574,7 @@ impl Contract {
                                 .iter()
                                 .all(|name| nullable_number(r.get(*name), f64::MAX))
                                 && r.get("codec").is_some_and(|v| v.is_null() || v.is_string())
+                                && r["preview"].is_boolean()
                                 && r["views"].as_u64().is_some()
                                 && nonnegative_number(&r["playing_time_ms"])
                                 && r["playing_time_ratio"]

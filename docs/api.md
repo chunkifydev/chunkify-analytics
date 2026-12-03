@@ -678,7 +678,11 @@ together. Historical retained events work without a schema migration.
 The response contains `views`, `sample_views`, `total_playing_time_ms`,
 `bitrate_sample_playing_time_ms`, `average_bitrate_bps`, `total_renditions` and
 `renditions`. Renditions are grouped by dimensions, codec, declared bitrate and
-frame rate, then ranked by measured playing time descending. Each row includes
+frame rate, then ranked by measured playing time descending. Entries marked
+`preview: true` describe the preview Chunkify served while the selected
+rendition was still being encoded. They form separate rows, grouped without the
+bitrate because it can change once the preview is validated; those rows report
+the bitrate averaged over their playing time. Each row includes
 `views`, `playing_time_ms` and its `playing_time_ratio` across all measured
 rendition time. A view can watch several renditions, so row view counts must not
 be added. Display dimensions as width × height, not an inferred resolution label.
